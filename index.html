@@ -55,7 +55,7 @@ nav button{flex:1;border:0;border-radius:0;background:none;font-size:11.5px;padd
 <div id="sheet"></div><div id="toast"></div><div id="print"></div>
 <script>
 'use strict';
-const APP_VERSION='1.9.3';
+const APP_VERSION='1.9.4';
 const DAYN=['Lu','Ma','Me','Gi','Ve','Sa','Do'];
 const DAYF=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'];
 const pad=n=>String(n).padStart(2,'0');
@@ -481,22 +481,27 @@ function viewSettings(){
 }
 
 /* ---------- ESPORTA ---------- */
-function asText(){
+let exF=null,exT=null;
+function exRange(){const t=dayNum(todayIso());
+  const f=plan.find(w=>dayNum(w.start)<=t&&t<=dayNum(w.start)+6)||plan.find(w=>dayNum(w.start)>t)||plan[0];
+  return [exF!=null?exF:(f?dayNum(f.start):0),exT!=null?exT:(plan.length?dayNum(plan[plan.length-1].start)+6:0)];}
+function xplan(){const [a,b]=exRange();return plan.filter(w=>{const s=dayNum(w.start);return s+6>=a&&s<=b;});}
+function asText(){const plan=xplan();
   return plan.map(w=>{const b=dayNum(w.start);
     return 'Turni '+ddmmyyyy(b)+' – '+ddmmyyyy(b+6)+' (sett. '+isoWeek(b)+', '+dur(weekTotal(w))+')\n'+w.days.map((d,di)=>
       DAYN[di]+' '+ddmm(b+di)+'  '+(d.rest?'Riposo':m2t(d.s)+' – '+m2t(d.e)+'  ('+dur(d.e-d.s)+')')+(d.pos?'  ['+d.pos+']':'')+(d.note?'  '+d.note:'')).join('\n');}).join('\n\n');
 }
-function asCSV(){
+function asCSV(){const plan=xplan(),[ra,rb]=exRange();
   const r=[['Data','Giorno','Inizio','Fine','Ore','Posizione','Note']];
   plan.forEach(w=>{const b=dayNum(w.start);w.days.forEach((d,di)=>{
-    const n=ddmmyyyy(b+di);r.push(d.rest?[n,DAYF[di],'','','0:00','','Riposo'+(d.note?' - '+d.note:'')]:[n,DAYF[di],m2t(d.s),m2t(d.e),dur(d.e-d.s),d.pos||'',d.note||'']);});});
+    if(b+di<ra||b+di>rb)return;const n=ddmmyyyy(b+di);r.push(d.rest?[n,DAYF[di],'','','0:00','','Riposo'+(d.note?' - '+d.note:'')]:[n,DAYF[di],m2t(d.s),m2t(d.e),dur(d.e-d.s),d.pos||'',d.note||'']);});});
   return '﻿'+r.map(x=>x.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');
 }
-function asICS(){
+function asICS(){const plan=xplan(),[ra,rb]=exRange();
   const st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
   const ev=[];
   plan.forEach(w=>{const b=dayNum(w.start);w.days.forEach((d,di)=>{
-    if(d.rest||d.s==null)return;const ds=iso(b+di).replace(/-/g,'');
+    if(d.rest||d.s==null||b+di<ra||b+di>rb)return;const ds=iso(b+di).replace(/-/g,'');
     ev.push(['BEGIN:VEVENT','UID:turni-'+ds+'-'+d.s+'@turni','DTSTAMP:'+st,'DTSTART:'+ds+'T'+pad(Math.floor(d.s/60))+pad(d.s%60)+'00',
       'DTEND:'+ds+'T'+pad(Math.floor(d.e/60))+pad(d.e%60)+'00','SUMMARY:Turno lavoro'+(d.note?' - '+d.note:''),...(d.pos?['LOCATION:'+d.pos]:[]),'END:VEVENT'].join('\r\n'));});});
   return 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Turni//IT\r\n'+ev.join('\r\n')+'\r\nEND:VCALENDAR\r\n';
@@ -510,7 +515,13 @@ function copy(t){
   else{const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();toast('Copiato ✅');}
 }
 function viewExport(){
-  return `<div class="btns col">
+  const [ra,rb]=exRange();
+  return `<div class="card" style="padding:10px 14px;margin-bottom:10px"><b>Periodo da esportare</b>
+  <div class="btns" style="margin-top:6px;gap:8px"><label style="flex:1;font-size:13px">Dal<input type="date" id="exf" value="${iso(ra)}" style="width:100%"></label>
+  <label style="flex:1;font-size:13px">Al<input type="date" id="ext" value="${iso(rb)}" style="width:100%"></label></div>
+  <button data-act="exreset" style="margin-top:8px">↺ Predefinito (settimana corrente → ultima)</button>
+  <p class="hint" style="margin:6px 0 0">PDF, testo e stampa includono le settimane intere toccate dal periodo; CSV e calendario solo i giorni scelti. Il backup .json è sempre completo.</p></div>
+  <div class="btns col">
   <button class="pri" data-act="pdf">📄 Scarica PDF</button>
   <button data-act="copytxt">📋 Copia come testo</button>
   <button data-act="sharetxt">📤 Condividi testo</button>
@@ -523,7 +534,7 @@ function viewExport(){
   <textarea id="imptxt" rows="6" placeholder="Incolla qui il testo dei turni…"></textarea>
   <div class="btns"><button data-act="imptxt">📝 Importa dal testo incollato</button></div>`;
 }
-function renderPrint(){
+function renderPrint(){const plan=xplan();
   $('#print').innerHTML=plan.map(w=>{const b=dayNum(w.start);
     return `<h3>Sett. ${isoWeek(b)} · ${ddmmyyyy(b)} – ${ddmmyyyy(b+6)} <span>${dur(weekTotal(w))}</span></h3><table>`+w.days.map((d,di)=>
       `<tr><td>${DAYN[di]} ${ddmm(b+di)}</td><td>${d.rest?'Riposo':m2t(d.s)+' – '+m2t(d.e)}${d.pos?' · '+esc(d.pos):''}${d.note?' ('+esc(d.note)+')':''}</td><td>${d.rest?'0:00':dur(d.e-d.s)}</td></tr>`).join('')+'</table>';}).join('')+
@@ -533,7 +544,7 @@ function renderPrint(){
 }
 
 /* ---------- PDF ---------- */
-function makePDF(){
+function makePDF(){const plan=xplan();
   const W=595,H=842,M=40,pages=[];let ops=[],y=M;
   const enc=s=>{let o='';for(const ch of String(s)){let c=ch.charCodeAt(0);
     if(c===0x2013)c=0x96;else if(c===0x2014)c=0x97;else if(c===0x2019)c=0x92;
@@ -789,6 +800,8 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('[data-act],nav button');if(!t)return;
   if(t.dataset.tab){tab=t.dataset.tab;render();window.scrollTo(0,0);return;}
   const a=t.dataset.act,di=+t.dataset.di;
+  if(['pdf','copytxt','sharetxt','csv','ics','print'].includes(a)&&!xplan().length){toast('Nessuna settimana nel periodo scelto');return;}
+  if(a==='print')renderPrint();
   switch(a){
     case 'hist':tab='hist';render();window.scrollTo(0,0);break;
     case 'ovback':tab='ov';render();window.scrollTo(0,0);break;
@@ -839,6 +852,7 @@ document.addEventListener('click',ev=>{
     case 'reset':if(confirm('Ripristinare le impostazioni predefinite? Il piano attuale resta.')){S=defaultSettings(todayIso());applyTheme();render();}break;
     case 'copytxt':copy(asText());break;
     case 'sharetxt':if(navigator.share)navigator.share({text:asText()}).catch(()=>{});else copy(asText());break;
+    case 'exreset':exF=exT=null;render();break;
     case 'csv':download('turni.csv','text/csv;charset=utf-8',asCSV());break;
     case 'ics':download('turni.ics','text/calendar',asICS());break;
     case 'print':{const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -853,6 +867,8 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',ev=>{
   const el=ev.target;
+  if(el.id==='exf'||el.id==='ext'){const v=el.value?dayNum(el.value):null;if(el.id==='exf')exF=v;else exT=v;
+    const [x,y]=exRange();if(x>y){toast('"Dal" è dopo "Al"');}return;}
   if(el.id==='imp'){const f=el.files[0];if(f)importFile(f);el.value='';return;}
   if(el.dataset.wmin||el.dataset.wmax){
     const w=plan[cur],isMin=!!el.dataset.wmin,v=el.value===''?null:Math.max(1,Math.min(7,parseInt(el.value,10)||1));
