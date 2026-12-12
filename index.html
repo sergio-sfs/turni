@@ -55,7 +55,7 @@ nav button{flex:1;border:0;border-radius:0;background:none;font-size:11.5px;padd
 <div id="sheet"></div><div id="toast"></div><div id="print"></div>
 <script>
 'use strict';
-const APP_VERSION='1.9.4';
+const APP_VERSION='1.9.5';
 const DAYN=['Lu','Ma','Me','Gi','Ve','Sa','Do'];
 const DAYF=['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'];
 const pad=n=>String(n).padStart(2,'0');
@@ -337,7 +337,7 @@ function merge(def,s){
 function load(){
   try{
     const j=JSON.parse(localStorage.getItem(KEY));
-    if(j&&j.S&&j.plan){S=merge(defaultSettings(todayIso()),j.S);plan=j.plan;archive=j.archive||{};cur=Math.min(j.cur||0,plan.length-1);return;}
+    if(j&&j.S&&j.plan){S=merge(defaultSettings(todayIso()),j.S);plan=j.plan;archive=j.archive||{};cur=Math.min(j.cur||0,plan.length-1);{const t=dayNum(todayIso()),i=plan.findIndex(w=>dayNum(w.start)<=t&&t<=dayNum(w.start)+6);if(i>=0)cur=i;}return;}
   }catch(e){}
   S=defaultSettings(todayIso());plan=newPlan(S);genAll(S,plan);
 }
